@@ -10,7 +10,10 @@ use crate::registry::{self, Operation};
 use crate::request;
 use crate::robot::{self, RobotErr, Scrubber};
 use crate::transport::{self, Error as TError, Prepared, Response};
+mod mcp_cmd;
+
 use clap::{Parser, Subcommand, ValueEnum};
+use mcp_cmd::McpCmd;
 use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::io::{Read, Write};
@@ -101,6 +104,9 @@ enum Cmd {
         #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
         args: Vec<String>,
     },
+    /// MCP server exposing the Strava operations to agents; manage its client tokens
+    #[command(subcommand)]
+    Mcp(McpCmd),
     /// Raw request relative to /api/v3
     Request {
         method: String,
@@ -182,6 +188,9 @@ pub fn run(args: Vec<std::ffi::OsString>, ctx: &mut Ctx) -> u8 {
             return code;
         }
     };
+    if matches!(cli.cmd, Cmd::Mcp(McpCmd::Serve(_))) {
+        return mcp_cmd::serve(&cli, ctx);
+    }
     if cli.robot_mode {
         return robot_run(&cli, ctx);
     }
@@ -201,6 +210,12 @@ fn dispatch(cli: &Cli, ctx: &mut Ctx) -> Res<()> {
     match &cli.cmd {
         Cmd::Auth(a) => auth(cli, a, ctx, &dir, &path),
         Cmd::Api { args } => api(cli, args, ctx, &dir, &path),
+        Cmd::Mcp(McpCmd::Token(t)) => {
+            let (_, text) = mcp_cmd::token(t, &dir, ctx)?;
+            let _ = writeln!(ctx.out, "{text}");
+            Ok(())
+        }
+        Cmd::Mcp(McpCmd::Serve(_)) => unreachable!("handled in run"),
         Cmd::Request {
             method,
             path: p,
@@ -753,7 +768,7 @@ fn redact(s: &str, secrets: &[&str]) -> String {
         .fold(s.to_string(), |a, x| a.replace(x, "[REDACTED]"))
 }
 
-fn server_message(r: &Response) -> String {
+pub(crate) fn server_message(r: &Response) -> String {
     match serde_json::from_slice::<Value>(&r.body) {
         Ok(v) => {
             let msg = v.get("message").and_then(Value::as_str).unwrap_or("");
@@ -898,6 +913,13 @@ fn robot_exec(cli: &Cli, ctx: &mut Ctx, sc: &Scrubber) -> Result<RobotOk, RobotE
             redirect_url_file.as_deref(),
             *redirect_url_stdin,
         ),
+        Cmd::Mcp(McpCmd::Token(t)) => {
+            let dir = profile::config_dir(|k| ctx.env.get(k).cloned())
+                .map_err(|m| RobotErr::config(m, "set STRAVA_CONFIG_DIR"))?;
+            let (data, _) = mcp_cmd::token(t, &dir, ctx).map_err(robot_fail)?;
+            Ok((data, json!({"operation": "mcp token"})))
+        }
+        Cmd::Mcp(McpCmd::Serve(_)) => unreachable!("handled in run"),
         Cmd::Auth(_) => Err(RobotErr::config(
             "this auth command manages the keyring/config and is not available in robot mode",
             "run it without --robot-mode; robot mode only supports `auth status`",

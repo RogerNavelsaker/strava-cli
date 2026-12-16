@@ -7,7 +7,6 @@ use crate::oauth::{self, RefreshError, TokenBlob};
 use crate::refresh::SKEW_SECS;
 use crate::transport;
 use serde::{Deserialize, Serialize};
-use std::cell::RefCell;
 use std::collections::HashMap;
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -52,17 +51,20 @@ impl RobotErr {
 
 /// Collects every secret seen so the final output can be scrubbed of all of them.
 #[derive(Default)]
-pub struct Scrubber(RefCell<Vec<String>>);
+pub struct Scrubber(std::sync::Mutex<Vec<String>>);
 
 impl Scrubber {
     pub fn add(&self, s: &str) {
         if !s.is_empty() {
-            self.0.borrow_mut().push(s.to_string());
+            self.0
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .push(s.to_string());
         }
     }
     pub fn apply(&self, text: &str) -> String {
         let mut out = text.to_string();
-        for s in self.0.borrow().iter() {
+        for s in self.0.lock().unwrap_or_else(|e| e.into_inner()).iter() {
             out = out.replace(s.as_str(), "[REDACTED]");
             // also the JSON-escaped spelling, for text that is already serialized
             let esc = serde_json::to_string(s).unwrap_or_default();
