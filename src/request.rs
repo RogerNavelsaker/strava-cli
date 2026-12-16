@@ -163,6 +163,19 @@ fn read_file(spec: &str) -> Result<(String, Vec<u8>), String> {
 
 /// Build the request for a registry operation. File parameters take `@path` (or a path).
 pub fn build(op: &Operation, args: &OpArgs) -> Result<Prepared, String> {
+    build_with(op, args, &read_file)
+}
+
+/// Reads a file parameter: (file name, bytes).
+pub type FileReader<'a> = &'a dyn Fn(&str) -> Result<(String, Vec<u8>), String>;
+
+/// Like [`build`], with the file-parameter reader supplied by the caller (the MCP server
+/// decodes inline base64 instead of touching its own filesystem).
+pub fn build_with(
+    op: &Operation,
+    args: &OpArgs,
+    read_file: FileReader,
+) -> Result<Prepared, String> {
     for (_, p) in op.params() {
         if p.required && !args.params.contains_key(&p.name) {
             return Err(format!("operation `{}` requires `--{}`", op.id, p.name));

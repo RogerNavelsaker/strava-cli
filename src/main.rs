@@ -6,7 +6,8 @@ use strava_cli::credstore::OsStore;
 fn main() -> ExitCode {
     let mut stdin = std::io::stdin().lock();
     let mut out = std::io::stdout().lock();
-    let mut err = std::io::stderr().lock();
+    // not locked: the HTTP server logs to stderr from other threads
+    let mut err = std::io::stderr();
     let mut ctx = Ctx {
         env: std::env::vars().collect(),
         store: &OsStore,
