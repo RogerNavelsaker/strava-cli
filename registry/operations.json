@@ -1,0 +1,1107 @@
+{
+  "spec_source": "https://developers.strava.com/swagger/swagger.json",
+  "spec_sha256": "2c7382c26afa165a1b575a86bec02ca89669e5b3b76fc287cf59159122ab37b6",
+  "base_path": "/api/v3",
+  "operations": [
+    {
+      "id": "createActivity",
+      "method": "POST",
+      "path": "/activities",
+      "tag": "Activities",
+      "summary": "Create an Activity",
+      "description": "Creates a manual activity for an athlete, requires activity:write scope.",
+      "path_params": [],
+      "query_params": [],
+      "form_params": [
+        {
+          "name": "name",
+          "type": "string",
+          "required": true,
+          "description": "The name of the activity.",
+          "file": false
+        },
+        {
+          "name": "type",
+          "type": "string",
+          "required": false,
+          "description": "Type of activity. For example - Run, Ride etc.",
+          "file": false
+        },
+        {
+          "name": "sport_type",
+          "type": "string",
+          "required": true,
+          "description": "Sport type of activity. For example - Run, MountainBikeRide, Ride, etc.",
+          "file": false
+        },
+        {
+          "name": "start_date_local",
+          "type": "string",
+          "required": true,
+          "description": "ISO 8601 formatted date time.",
+          "file": false
+        },
+        {
+          "name": "elapsed_time",
+          "type": "integer",
+          "required": true,
+          "description": "In seconds.",
+          "file": false
+        },
+        {
+          "name": "description",
+          "type": "string",
+          "required": false,
+          "description": "Description of the activity.",
+          "file": false
+        },
+        {
+          "name": "distance",
+          "type": "number",
+          "required": false,
+          "description": "In meters.",
+          "file": false
+        },
+        {
+          "name": "trainer",
+          "type": "integer",
+          "required": false,
+          "description": "Set to 1 to mark as a trainer activity.",
+          "file": false
+        },
+        {
+          "name": "commute",
+          "type": "integer",
+          "required": false,
+          "description": "Set to 1 to mark as commute.",
+          "file": false
+        },
+        {
+          "name": "visibility",
+          "type": "string",
+          "required": false,
+          "description": "Set the activity's visibility to a more restrictive visibility setting (Followers Only or Only Me) by passing followers_only or only_me",
+          "file": false
+        },
+        {
+          "name": "tags",
+          "type": "string",
+          "required": false,
+          "description": "Activity tags to set, sent as form fields keyed by tag name with a boolean value, e.g. `tags[WithPet]=true` (true adds, false removes). Supported tags: WithPet, Recovery, Competition, ForACause, Commute. Any other tag is rejected. This cannot be combined with the legacy commute param in the same request.",
+          "file": false
+        }
+      ],
+      "body": null,
+      "body_kind": "form",
+      "scopes": [
+        "activity:write"
+      ],
+      "quirks": [],
+      "binary_response": false
+    },
+    {
+      "id": "getActivityById",
+      "method": "GET",
+      "path": "/activities/{id}",
+      "tag": "Activities",
+      "summary": "Get Activity",
+      "description": "Returns the given activity that is owned by the authenticated athlete. Requires activity:read for Everyone and Followers activities. Requires activity:read_all for Only Me activities.\n\nWe strongly encourage you to display the appropriate attribution that identifies Garmin as the data source and the device name in your application. Please see example below from VeloViewer (that provides an attribution for a Garmin Forerunner device).\n\n![Attribution](/images/device-attribution-image.png)",
+      "path_params": [
+        {
+          "name": "id",
+          "type": "integer",
+          "required": true,
+          "description": "The identifier of the activity."
+        }
+      ],
+      "query_params": [
+        {
+          "name": "include_all_efforts",
+          "type": "boolean",
+          "required": false,
+          "description": "To include all segments efforts."
+        }
+      ],
+      "form_params": [],
+      "body": null,
+      "body_kind": "none",
+      "scopes": [
+        "activity:read"
+      ],
+      "quirks": [],
+      "binary_response": false
+    },
+    {
+      "id": "updateActivityById",
+      "method": "PUT",
+      "path": "/activities/{id}",
+      "tag": "Activities",
+      "summary": "Update Activity",
+      "description": "Updates the given activity that is owned by the authenticated athlete. Requires activity:write. Also requires activity:read_all in order to update Only Me activities",
+      "path_params": [
+        {
+          "name": "id",
+          "type": "integer",
+          "required": true,
+          "description": "The identifier of the activity."
+        }
+      ],
+      "query_params": [],
+      "form_params": [],
+      "body": {
+        "required": false
+      },
+      "body_kind": "json",
+      "scopes": [
+        "activity:write"
+      ],
+      "quirks": [
+        "body schema is an external $ref (activity.json); sent as raw JSON from --json"
+      ],
+      "binary_response": false
+    },
+    {
+      "id": "getCommentsByActivityId",
+      "method": "GET",
+      "path": "/activities/{id}/comments",
+      "tag": "Activities",
+      "summary": "List Activity Comments",
+      "description": "Returns the comments on the given activity. Requires activity:read for Everyone and Followers activities. Requires activity:read_all for Only Me activities.",
+      "path_params": [
+        {
+          "name": "id",
+          "type": "integer",
+          "required": true,
+          "description": "The identifier of the activity."
+        }
+      ],
+      "query_params": [
+        {
+          "name": "page",
+          "type": "integer",
+          "required": false,
+          "description": "Deprecated. Prefer to use after_cursor."
+        },
+        {
+          "name": "per_page",
+          "type": "integer",
+          "required": false,
+          "description": "Deprecated. Prefer to use page_size."
+        },
+        {
+          "name": "page_size",
+          "type": "integer",
+          "required": false,
+          "description": "Number of items per page. Defaults to 30."
+        },
+        {
+          "name": "after_cursor",
+          "type": "string",
+          "required": false,
+          "description": "Cursor of the last item in the previous page of results, used to request the subsequent page of results.  When omitted, the first page of results is fetched."
+        }
+      ],
+      "form_params": [],
+      "body": null,
+      "body_kind": "none",
+      "scopes": [
+        "activity:read"
+      ],
+      "quirks": [],
+      "binary_response": false
+    },
+    {
+      "id": "getKudoersByActivityId",
+      "method": "GET",
+      "path": "/activities/{id}/kudos",
+      "tag": "Activities",
+      "summary": "List Activity Kudoers",
+      "description": "Returns the athletes who kudoed an activity identified by an identifier. Requires activity:read for Everyone and Followers activities. Requires activity:read_all for Only Me activities.",
+      "path_params": [
+        {
+          "name": "id",
+          "type": "integer",
+          "required": true,
+          "description": "The identifier of the activity."
+        }
+      ],
+      "query_params": [
+        {
+          "name": "page",
+          "type": "integer",
+          "required": false,
+          "description": "Page number. Defaults to 1."
+        },
+        {
+          "name": "per_page",
+          "type": "integer",
+          "required": false,
+          "description": "Number of items per page. Defaults to 30."
+        }
+      ],
+      "form_params": [],
+      "body": null,
+      "body_kind": "none",
+      "scopes": [
+        "activity:read"
+      ],
+      "quirks": [],
+      "binary_response": false
+    },
+    {
+      "id": "getLapsByActivityId",
+      "method": "GET",
+      "path": "/activities/{id}/laps",
+      "tag": "Activities",
+      "summary": "List Activity Laps",
+      "description": "Returns the laps of an activity identified by an identifier. Requires activity:read for Everyone and Followers activities. Requires activity:read_all for Only Me activities.",
+      "path_params": [
+        {
+          "name": "id",
+          "type": "integer",
+          "required": true,
+          "description": "The identifier of the activity."
+        }
+      ],
+      "query_params": [],
+      "form_params": [],
+      "body": null,
+      "body_kind": "none",
+      "scopes": [
+        "activity:read"
+      ],
+      "quirks": [],
+      "binary_response": false
+    },
+    {
+      "id": "getActivityStreams",
+      "method": "GET",
+      "path": "/activities/{id}/streams",
+      "tag": "Streams",
+      "summary": "Get Activity Streams",
+      "description": "Returns the given activity's streams. Requires activity:read scope. Requires activity:read_all scope for Only Me activities.",
+      "path_params": [
+        {
+          "name": "id",
+          "type": "integer",
+          "required": true,
+          "description": "The identifier of the activity."
+        }
+      ],
+      "query_params": [
+        {
+          "name": "keys",
+          "type": "array",
+          "required": true,
+          "description": "Desired stream types."
+        },
+        {
+          "name": "key_by_type",
+          "type": "boolean",
+          "required": true,
+          "description": "Must be true."
+        }
+      ],
+      "form_params": [],
+      "body": null,
+      "body_kind": "none",
+      "scopes": [
+        "activity:read"
+      ],
+      "quirks": [],
+      "binary_response": false
+    },
+    {
+      "id": "getZonesByActivityId",
+      "method": "GET",
+      "path": "/activities/{id}/zones",
+      "tag": "Activities",
+      "summary": "Get Activity Zones",
+      "description": "Summit Feature. Returns the zones of a given activity. Requires activity:read for Everyone and Followers activities. Requires activity:read_all for Only Me activities.",
+      "path_params": [
+        {
+          "name": "id",
+          "type": "integer",
+          "required": true,
+          "description": "The identifier of the activity."
+        }
+      ],
+      "query_params": [],
+      "form_params": [],
+      "body": null,
+      "body_kind": "none",
+      "scopes": [
+        "activity:read"
+      ],
+      "quirks": [],
+      "binary_response": false
+    },
+    {
+      "id": "getLoggedInAthlete",
+      "method": "GET",
+      "path": "/athlete",
+      "tag": "Athletes",
+      "summary": "Get Authenticated Athlete",
+      "description": "Returns the currently authenticated athlete. Tokens with profile:read_all scope will receive a detailed athlete representation; all others will receive a summary representation.",
+      "path_params": [],
+      "query_params": [],
+      "form_params": [],
+      "body": null,
+      "body_kind": "none",
+      "scopes": [
+        "read"
+      ],
+      "quirks": [
+        "required scope not stated in spec text; taken from reference docs"
+      ],
+      "binary_response": false
+    },
+    {
+      "id": "updateLoggedInAthlete",
+      "method": "PUT",
+      "path": "/athlete",
+      "tag": "Athletes",
+      "summary": "Update Athlete",
+      "description": "Update the currently authenticated athlete. Requires profile:write scope.",
+      "path_params": [],
+      "query_params": [],
+      "form_params": [
+        {
+          "name": "weight",
+          "type": "number",
+          "required": true,
+          "description": "The weight of the athlete in kilograms.",
+          "file": false
+        }
+      ],
+      "body": null,
+      "body_kind": "multipart",
+      "scopes": [
+        "profile:write"
+      ],
+      "quirks": [
+        "param `weight` declared in:path but not in URL template; treated as formData"
+      ],
+      "binary_response": false
+    },
+    {
+      "id": "getLoggedInAthleteActivities",
+      "method": "GET",
+      "path": "/athlete/activities",
+      "tag": "Activities",
+      "summary": "List Athlete Activities",
+      "description": "Returns the activities of an athlete for a specific identifier. Requires activity:read. Only Me activities will be filtered out unless requested by a token with activity:read_all.",
+      "path_params": [],
+      "query_params": [
+        {
+          "name": "before",
+          "type": "integer",
+          "required": false,
+          "description": "An epoch timestamp to use for filtering activities that have taken place before a certain time."
+        },
+        {
+          "name": "after",
+          "type": "integer",
+          "required": false,
+          "description": "An epoch timestamp to use for filtering activities that have taken place after a certain time."
+        },
+        {
+          "name": "page",
+          "type": "integer",
+          "required": false,
+          "description": "Page number. Defaults to 1."
+        },
+        {
+          "name": "per_page",
+          "type": "integer",
+          "required": false,
+          "description": "Number of items per page. Defaults to 30."
+        }
+      ],
+      "form_params": [],
+      "body": null,
+      "body_kind": "none",
+      "scopes": [
+        "activity:read"
+      ],
+      "quirks": [],
+      "binary_response": false
+    },
+    {
+      "id": "getLoggedInAthleteClubs",
+      "method": "GET",
+      "path": "/athlete/clubs",
+      "tag": "Clubs",
+      "summary": "List Athlete Clubs",
+      "description": "Returns a list of the clubs whose membership includes the authenticated athlete.",
+      "path_params": [],
+      "query_params": [
+        {
+          "name": "page",
+          "type": "integer",
+          "required": false,
+          "description": "Page number. Defaults to 1."
+        },
+        {
+          "name": "per_page",
+          "type": "integer",
+          "required": false,
+          "description": "Number of items per page. Defaults to 30."
+        }
+      ],
+      "form_params": [],
+      "body": null,
+      "body_kind": "none",
+      "scopes": [
+        "read"
+      ],
+      "quirks": [
+        "required scope not stated in spec text; taken from reference docs"
+      ],
+      "binary_response": false
+    },
+    {
+      "id": "getLoggedInAthleteZones",
+      "method": "GET",
+      "path": "/athlete/zones",
+      "tag": "Athletes",
+      "summary": "Get Zones",
+      "description": "Returns the the authenticated athlete's heart rate and power zones. Requires profile:read_all.",
+      "path_params": [],
+      "query_params": [],
+      "form_params": [],
+      "body": null,
+      "body_kind": "none",
+      "scopes": [
+        "profile:read_all"
+      ],
+      "quirks": [],
+      "binary_response": false
+    },
+    {
+      "id": "getRoutesByAthleteId",
+      "method": "GET",
+      "path": "/athletes/{id}/routes",
+      "tag": "Routes",
+      "summary": "List Athlete Routes",
+      "description": "Returns a list of the routes created by the authenticated athlete. Private routes are filtered out unless requested by a token with read_all scope.",
+      "path_params": [
+        {
+          "name": "id",
+          "type": "integer",
+          "required": true,
+          "description": ""
+        }
+      ],
+      "query_params": [
+        {
+          "name": "page",
+          "type": "integer",
+          "required": false,
+          "description": "Page number. Defaults to 1."
+        },
+        {
+          "name": "per_page",
+          "type": "integer",
+          "required": false,
+          "description": "Number of items per page. Defaults to 30."
+        }
+      ],
+      "form_params": [],
+      "body": null,
+      "body_kind": "none",
+      "scopes": [
+        "read"
+      ],
+      "quirks": [
+        "path param `id` missing from spec parameters; added as integer",
+        "required scope not stated in spec text; taken from reference docs"
+      ],
+      "binary_response": false
+    },
+    {
+      "id": "getStats",
+      "method": "GET",
+      "path": "/athletes/{id}/stats",
+      "tag": "Athletes",
+      "summary": "Get Athlete Stats",
+      "description": "Returns the activity stats of an athlete. Only includes data from activities set to Everyone visibilty.",
+      "path_params": [
+        {
+          "name": "id",
+          "type": "integer",
+          "required": true,
+          "description": "The identifier of the athlete. Must match the authenticated athlete."
+        }
+      ],
+      "query_params": [],
+      "form_params": [],
+      "body": null,
+      "body_kind": "none",
+      "scopes": [
+        "activity:read"
+      ],
+      "quirks": [
+        "required scope not stated in spec text; taken from reference docs"
+      ],
+      "binary_response": false
+    },
+    {
+      "id": "getClubById",
+      "method": "GET",
+      "path": "/clubs/{id}",
+      "tag": "Clubs",
+      "summary": "Get Club",
+      "description": "Returns a given a club using its identifier.",
+      "path_params": [
+        {
+          "name": "id",
+          "type": "integer",
+          "required": true,
+          "description": "The identifier of the club."
+        }
+      ],
+      "query_params": [],
+      "form_params": [],
+      "body": null,
+      "body_kind": "none",
+      "scopes": [
+        "read"
+      ],
+      "quirks": [
+        "required scope not stated in spec text; taken from reference docs"
+      ],
+      "binary_response": false
+    },
+    {
+      "id": "getGearById",
+      "method": "GET",
+      "path": "/gear/{id}",
+      "tag": "Gears",
+      "summary": "Get Equipment",
+      "description": "Returns an equipment using its identifier.",
+      "path_params": [
+        {
+          "name": "id",
+          "type": "string",
+          "required": true,
+          "description": "The identifier of the gear."
+        }
+      ],
+      "query_params": [],
+      "form_params": [],
+      "body": null,
+      "body_kind": "none",
+      "scopes": [
+        "profile:read_all"
+      ],
+      "quirks": [
+        "required scope not stated in spec text; taken from reference docs"
+      ],
+      "binary_response": false
+    },
+    {
+      "id": "getRouteById",
+      "method": "GET",
+      "path": "/routes/{id}",
+      "tag": "Routes",
+      "summary": "Get Route",
+      "description": "Returns a route using its identifier. Requires read_all scope for private routes.",
+      "path_params": [
+        {
+          "name": "id",
+          "type": "integer",
+          "required": true,
+          "description": "The identifier of the route."
+        }
+      ],
+      "query_params": [],
+      "form_params": [],
+      "body": null,
+      "body_kind": "none",
+      "scopes": [
+        "read"
+      ],
+      "quirks": [
+        "required scope not stated in spec text; taken from reference docs"
+      ],
+      "binary_response": false
+    },
+    {
+      "id": "getRouteAsGPX",
+      "method": "GET",
+      "path": "/routes/{id}/export_gpx",
+      "tag": "Routes",
+      "summary": "Export Route GPX",
+      "description": "Returns a GPX file of the route. Requires read_all scope for private routes.",
+      "path_params": [
+        {
+          "name": "id",
+          "type": "integer",
+          "required": true,
+          "description": "The identifier of the route."
+        }
+      ],
+      "query_params": [],
+      "form_params": [],
+      "body": null,
+      "body_kind": "none",
+      "scopes": [
+        "read"
+      ],
+      "quirks": [
+        "required scope not stated in spec text; taken from reference docs"
+      ],
+      "binary_response": true
+    },
+    {
+      "id": "getRouteAsTCX",
+      "method": "GET",
+      "path": "/routes/{id}/export_tcx",
+      "tag": "Routes",
+      "summary": "Export Route TCX",
+      "description": "Returns a TCX file of the route. Requires read_all scope for private routes.",
+      "path_params": [
+        {
+          "name": "id",
+          "type": "integer",
+          "required": true,
+          "description": "The identifier of the route."
+        }
+      ],
+      "query_params": [],
+      "form_params": [],
+      "body": null,
+      "body_kind": "none",
+      "scopes": [
+        "read"
+      ],
+      "quirks": [
+        "required scope not stated in spec text; taken from reference docs"
+      ],
+      "binary_response": true
+    },
+    {
+      "id": "getRouteStreams",
+      "method": "GET",
+      "path": "/routes/{id}/streams",
+      "tag": "Streams",
+      "summary": "Get Route Streams",
+      "description": "Returns the given route's streams. Requires read_all scope for private routes.",
+      "path_params": [
+        {
+          "name": "id",
+          "type": "integer",
+          "required": true,
+          "description": "The identifier of the route."
+        }
+      ],
+      "query_params": [],
+      "form_params": [],
+      "body": null,
+      "body_kind": "none",
+      "scopes": [
+        "read"
+      ],
+      "quirks": [
+        "required scope not stated in spec text; taken from reference docs"
+      ],
+      "binary_response": false
+    },
+    {
+      "id": "getEffortsBySegmentId",
+      "method": "GET",
+      "path": "/segment_efforts",
+      "tag": "SegmentEfforts",
+      "summary": "List Segment Efforts",
+      "description": "Returns a set of the authenticated athlete's segment efforts for a given segment.  Requires subscription.",
+      "path_params": [],
+      "query_params": [
+        {
+          "name": "segment_id",
+          "type": "integer",
+          "required": true,
+          "description": "The identifier of the segment."
+        },
+        {
+          "name": "start_date_local",
+          "type": "string",
+          "required": false,
+          "description": "ISO 8601 formatted date time."
+        },
+        {
+          "name": "end_date_local",
+          "type": "string",
+          "required": false,
+          "description": "ISO 8601 formatted date time."
+        },
+        {
+          "name": "per_page",
+          "type": "integer",
+          "required": false,
+          "description": "Number of items per page. Defaults to 30."
+        }
+      ],
+      "form_params": [],
+      "body": null,
+      "body_kind": "none",
+      "scopes": [
+        "activity:read"
+      ],
+      "quirks": [
+        "required scope not stated in spec text; taken from reference docs"
+      ],
+      "binary_response": false
+    },
+    {
+      "id": "getSegmentEffortById",
+      "method": "GET",
+      "path": "/segment_efforts/{id}",
+      "tag": "SegmentEfforts",
+      "summary": "Get Segment Effort",
+      "description": "Returns a segment effort from an activity that is owned by the authenticated athlete. Requires subscription.",
+      "path_params": [
+        {
+          "name": "id",
+          "type": "integer",
+          "required": true,
+          "description": "The identifier of the segment effort."
+        }
+      ],
+      "query_params": [],
+      "form_params": [],
+      "body": null,
+      "body_kind": "none",
+      "scopes": [
+        "activity:read"
+      ],
+      "quirks": [
+        "required scope not stated in spec text; taken from reference docs"
+      ],
+      "binary_response": false
+    },
+    {
+      "id": "getSegmentEffortStreams",
+      "method": "GET",
+      "path": "/segment_efforts/{id}/streams",
+      "tag": "Streams",
+      "summary": "Get Segment Effort Streams",
+      "description": "Returns a set of streams for a segment effort completed by the authenticated athlete. Requires read_all scope.",
+      "path_params": [
+        {
+          "name": "id",
+          "type": "integer",
+          "required": true,
+          "description": "The identifier of the segment effort."
+        }
+      ],
+      "query_params": [
+        {
+          "name": "keys",
+          "type": "array",
+          "required": true,
+          "description": "The types of streams to return."
+        },
+        {
+          "name": "key_by_type",
+          "type": "boolean",
+          "required": true,
+          "description": "Must be true."
+        }
+      ],
+      "form_params": [],
+      "body": null,
+      "body_kind": "none",
+      "scopes": [
+        "read_all"
+      ],
+      "quirks": [],
+      "binary_response": false
+    },
+    {
+      "id": "exploreSegments",
+      "method": "GET",
+      "path": "/segments/explore",
+      "tag": "Segments",
+      "summary": "Explore segments",
+      "description": "Returns the top 10 segments matching a specified query. Available only to Extended Access Tier apps with granted permission.",
+      "path_params": [],
+      "query_params": [
+        {
+          "name": "bounds",
+          "type": "array",
+          "required": true,
+          "description": "The latitude and longitude for two points describing a rectangular boundary for the search: [southwest corner latitutde, southwest corner longitude, northeast corner latitude, northeast corner longitude]"
+        },
+        {
+          "name": "activity_type",
+          "type": "string",
+          "required": false,
+          "description": "Desired activity type."
+        },
+        {
+          "name": "min_cat",
+          "type": "integer",
+          "required": false,
+          "description": "The minimum climbing category."
+        },
+        {
+          "name": "max_cat",
+          "type": "integer",
+          "required": false,
+          "description": "The maximum climbing category."
+        }
+      ],
+      "form_params": [],
+      "body": null,
+      "body_kind": "none",
+      "scopes": [
+        "read"
+      ],
+      "quirks": [
+        "required scope not stated in spec text; taken from reference docs"
+      ],
+      "binary_response": false
+    },
+    {
+      "id": "getLoggedInAthleteStarredSegments",
+      "method": "GET",
+      "path": "/segments/starred",
+      "tag": "Segments",
+      "summary": "List Starred Segments",
+      "description": "List of the authenticated athlete's starred segments. Private segments are filtered out unless requested by a token with read_all scope.",
+      "path_params": [],
+      "query_params": [
+        {
+          "name": "page",
+          "type": "integer",
+          "required": false,
+          "description": "Page number. Defaults to 1."
+        },
+        {
+          "name": "per_page",
+          "type": "integer",
+          "required": false,
+          "description": "Number of items per page. Defaults to 30."
+        }
+      ],
+      "form_params": [],
+      "body": null,
+      "body_kind": "none",
+      "scopes": [
+        "read"
+      ],
+      "quirks": [
+        "required scope not stated in spec text; taken from reference docs"
+      ],
+      "binary_response": false
+    },
+    {
+      "id": "getSegmentById",
+      "method": "GET",
+      "path": "/segments/{id}",
+      "tag": "Segments",
+      "summary": "Get Segment",
+      "description": "Returns the specified segment. read_all scope required in order to retrieve athlete-specific segment information, or to retrieve private segments.",
+      "path_params": [
+        {
+          "name": "id",
+          "type": "integer",
+          "required": true,
+          "description": "The identifier of the segment."
+        }
+      ],
+      "query_params": [],
+      "form_params": [],
+      "body": null,
+      "body_kind": "none",
+      "scopes": [
+        "read"
+      ],
+      "quirks": [
+        "required scope not stated in spec text; taken from reference docs"
+      ],
+      "binary_response": false
+    },
+    {
+      "id": "starSegment",
+      "method": "PUT",
+      "path": "/segments/{id}/starred",
+      "tag": "Segments",
+      "summary": "Star Segment",
+      "description": "Stars/Unstars the given segment for the authenticated athlete. Requires profile:write scope.",
+      "path_params": [
+        {
+          "name": "id",
+          "type": "integer",
+          "required": true,
+          "description": "The identifier of the segment to star."
+        }
+      ],
+      "query_params": [],
+      "form_params": [
+        {
+          "name": "starred",
+          "type": "boolean",
+          "required": true,
+          "description": "If true, star the segment; if false, unstar the segment.",
+          "file": false
+        }
+      ],
+      "body": null,
+      "body_kind": "form",
+      "scopes": [
+        "profile:write"
+      ],
+      "quirks": [],
+      "binary_response": false
+    },
+    {
+      "id": "getSegmentStreams",
+      "method": "GET",
+      "path": "/segments/{id}/streams",
+      "tag": "Streams",
+      "summary": "Get Segment Streams",
+      "description": "Returns the given segment's streams. Requires read_all scope for private segments.",
+      "path_params": [
+        {
+          "name": "id",
+          "type": "integer",
+          "required": true,
+          "description": "The identifier of the segment."
+        }
+      ],
+      "query_params": [
+        {
+          "name": "keys",
+          "type": "array",
+          "required": true,
+          "description": "The types of streams to return."
+        },
+        {
+          "name": "key_by_type",
+          "type": "boolean",
+          "required": true,
+          "description": "Must be true."
+        }
+      ],
+      "form_params": [],
+      "body": null,
+      "body_kind": "none",
+      "scopes": [
+        "read"
+      ],
+      "quirks": [
+        "required scope not stated in spec text; taken from reference docs"
+      ],
+      "binary_response": false
+    },
+    {
+      "id": "createUpload",
+      "method": "POST",
+      "path": "/uploads",
+      "tag": "Uploads",
+      "summary": "Upload Activity",
+      "description": "Uploads a new data file to create an activity from. Requires activity:write scope.",
+      "path_params": [],
+      "query_params": [],
+      "form_params": [
+        {
+          "name": "file",
+          "type": "file",
+          "required": false,
+          "description": "The uploaded file.",
+          "file": true
+        },
+        {
+          "name": "name",
+          "type": "string",
+          "required": false,
+          "description": "The desired name of the resulting activity.",
+          "file": false
+        },
+        {
+          "name": "description",
+          "type": "string",
+          "required": false,
+          "description": "The desired description of the resulting activity.",
+          "file": false
+        },
+        {
+          "name": "trainer",
+          "type": "string",
+          "required": false,
+          "description": "Whether the resulting activity should be marked as having been performed on a trainer.",
+          "file": false
+        },
+        {
+          "name": "commute",
+          "type": "string",
+          "required": false,
+          "description": "Whether the resulting activity should be tagged as a commute.",
+          "file": false
+        },
+        {
+          "name": "visibility",
+          "type": "string",
+          "required": false,
+          "description": "Set the activity's visibility to a more restrictive visibility setting (Followers Only or Only Me) by passing followers_only or only_me",
+          "file": false
+        },
+        {
+          "name": "tags",
+          "type": "string",
+          "required": false,
+          "description": "Activity tags to set on the resulting activity, sent as form fields keyed by tag name with a boolean value, e.g. `tags[WithPet]=true` (true adds, false removes). Supported tags: WithPet, Recovery, Competition, ForACause, Commute. Any other tag is rejected. This cannot be combined with the legacy commute param in the same request.",
+          "file": false
+        },
+        {
+          "name": "data_type",
+          "type": "string",
+          "required": false,
+          "description": "The format of the uploaded file.",
+          "file": false
+        },
+        {
+          "name": "external_id",
+          "type": "string",
+          "required": false,
+          "description": "The desired external identifier of the resulting activity.",
+          "file": false
+        }
+      ],
+      "body": null,
+      "body_kind": "multipart",
+      "scopes": [
+        "activity:write"
+      ],
+      "quirks": [],
+      "binary_response": false
+    },
+    {
+      "id": "getUploadById",
+      "method": "GET",
+      "path": "/uploads/{uploadId}",
+      "tag": "Uploads",
+      "summary": "Get Upload",
+      "description": "Returns an upload for a given identifier. Requires activity:write scope.",
+      "path_params": [
+        {
+          "name": "uploadId",
+          "type": "integer",
+          "required": true,
+          "description": "The identifier of the upload."
+        }
+      ],
+      "query_params": [],
+      "form_params": [],
+      "body": null,
+      "body_kind": "none",
+      "scopes": [
+        "activity:write"
+      ],
+      "quirks": [],
+      "binary_response": false
+    }
+  ]
+}

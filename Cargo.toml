@@ -1,0 +1,26 @@
+[package]
+name = "strava-cli"
+version = "0.1.0"
+edition = "2021"
+description = "Rust CLI for the Strava API v3 with per-user OAuth profiles"
+license = "MIT OR Apache-2.0"
+publish = false
+
+[[bin]]
+name = "strava"
+path = "src/main.rs"
+
+[dependencies]
+clap = { version = "4", features = ["derive", "env"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+percent-encoding = "2"
+url = "2"
+ureq = { version = "3", default-features = false, features = ["rustls"] }
+keyring = "4"
+rpassword = "7"
+sha2 = "0.11"
+base64 = "0.23"
+getrandom = "0.4"
+
+[dev-dependencies]
