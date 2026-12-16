@@ -1404,6 +1404,7 @@ dependencies = [
  "clap",
  "getrandom 0.4.4",
  "keyring",
+ "libc",
  "percent-encoding",
  "rpassword",
  "serde",

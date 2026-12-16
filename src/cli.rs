@@ -8,6 +8,7 @@ use crate::ratelimit::RateLimit;
 use crate::refresh::Refresher;
 use crate::registry::{self, Operation};
 use crate::request;
+use crate::robot::{self, RobotErr, Scrubber};
 use crate::transport::{self, Error as TError, Prepared, Response};
 use clap::{Parser, Subcommand, ValueEnum};
 use serde_json::{json, Value};
@@ -77,11 +78,15 @@ struct Cli {
     #[arg(long, global = true, value_enum, default_value = "body")]
     output: Output,
     /// Write the response body to this file instead of stdout
-    #[arg(long = "out-file", global = true)]
+    #[arg(long = "out-file", visible_alias = "output-file", global = true)]
     out_file: Option<PathBuf>,
     /// Always print rate-limit usage to stderr
     #[arg(short, long, global = true)]
     verbose: bool,
+    /// Machine mode: one JSON envelope on stdout, no prompts, credentials from namespaced
+    /// STRAVA_*_<PROFILE> env vars, rotating token in a state file (never the keyring)
+    #[arg(long, global = true)]
+    robot_mode: bool,
     #[command(subcommand)]
     cmd: Cmd,
 }
@@ -138,6 +143,17 @@ enum AuthCmd {
         /// Seconds to wait for the browser callback
         #[arg(long, default_value_t = 300)]
         timeout: u64,
+        /// Robot mode: print the authorize URL and exit; finish with `auth complete`
+        #[arg(long)]
+        no_listen: bool,
+    },
+    /// Robot mode: finish a `login --no-listen` from the redirect URL (read from a file or stdin)
+    Complete {
+        profile: String,
+        #[arg(long, conflicts_with = "redirect_url_stdin")]
+        redirect_url_file: Option<PathBuf>,
+        #[arg(long)]
+        redirect_url_stdin: bool,
     },
     /// List profiles
     List,
@@ -150,8 +166,10 @@ enum AuthCmd {
 }
 
 pub fn run(args: Vec<std::ffi::OsString>, ctx: &mut Ctx) -> u8 {
+    let robot = args.iter().any(|a| a == "--robot-mode");
     let cli = match Cli::try_parse_from(args) {
         Ok(c) => c,
+        Err(e) if robot => return robot_parse_result(&e, ctx),
         Err(e) => {
             let code = if e.use_stderr() {
                 exit::USAGE
@@ -164,6 +182,9 @@ pub fn run(args: Vec<std::ffi::OsString>, ctx: &mut Ctx) -> u8 {
             return code;
         }
     };
+    if cli.robot_mode {
+        return robot_run(&cli, ctx);
+    }
     match dispatch(&cli, ctx) {
         Ok(()) => exit::OK,
         Err(Fail(code, m)) => {
@@ -361,12 +382,23 @@ fn auth(
             let _ = writeln!(ctx.out, "logged out `{profile}`; local credentials cleared");
             Ok(())
         }
+        AuthCmd::Complete { .. } => fail(
+            exit::USAGE,
+            "`auth complete` is only available with --robot-mode",
+        ),
         AuthCmd::Login {
             profile,
             force_approval,
             replace_secret,
             timeout,
+            no_listen,
         } => {
+            if *no_listen {
+                return fail(
+                    exit::USAGE,
+                    "--no-listen is only available with --robot-mode",
+                );
+            }
             let p = cfg
                 .profiles
                 .get(profile)
@@ -554,19 +586,10 @@ fn api(
     };
     match first.as_str() {
         "list" => {
-            let rows: Vec<Value> = reg
-                .operations
-                .iter()
-                .map(|o| {
-                    json!({
-                "id": o.id, "method": o.method, "path": o.path, "tag": o.tag,
-                "summary": o.summary, "scopes": o.scopes})
-                })
-                .collect();
             let _ = writeln!(
                 ctx.out,
                 "{}",
-                serde_json::to_string_pretty(&rows).map_err(gen)?
+                serde_json::to_string_pretty(&list_json(&reg)).map_err(gen)?
             );
             Ok(())
         }
@@ -574,20 +597,7 @@ fn api(
             let id = args
                 .get(1)
                 .ok_or_else(|| usage("usage: strava api describe <operation-id>".into()))?;
-            let op = find(&reg, id)?;
-            let params: Vec<Value> = op
-                .params()
-                .map(|(loc, p)| {
-                    json!({
-                "name": p.name, "in": loc, "type": p.ty, "required": p.required,
-                "file": p.file, "description": p.description})
-                })
-                .collect();
-            let v = json!({"id": op.id, "method": op.method, "path": format!("{}{}", reg.base_path, op.path),
-                "summary": op.summary, "description": op.description, "parameters": params,
-                "json_body": op.body.as_ref().map(|b| json!({"required": b.required})),
-                "body_kind": op.body_kind, "required_scopes_any_of": op.scopes,
-                "binary_response": op.binary_response, "spec_quirks": op.quirks});
+            let v = describe_json(&reg, find(&reg, id)?);
             let _ = writeln!(
                 ctx.out,
                 "{}",
@@ -596,13 +606,50 @@ fn api(
             Ok(())
         }
         id => {
-            let op = find(&reg, id)?;
-            let mut stdin_json = |s: &str| read_json(s, ctx.stdin);
-            let parsed = request::parse_args(op, &args[1..], &mut stdin_json).map_err(usage)?;
-            let prepared = request::build(op, &parsed).map_err(usage)?;
+            let (op, prepared) = prepare_op(&reg, id, &args[1..], ctx.stdin)?;
             call(cli, ctx, dir, path, prepared, Some(op))
         }
     }
+}
+
+fn list_json(reg: &registry::Registry) -> Value {
+    Value::Array(
+        reg.operations
+            .iter()
+            .map(|o| {
+                json!({"id": o.id, "method": o.method, "path": o.path, "tag": o.tag,
+                "summary": o.summary, "scopes": o.scopes})
+            })
+            .collect(),
+    )
+}
+
+fn describe_json(reg: &registry::Registry, op: &Operation) -> Value {
+    let params: Vec<Value> = op
+        .params()
+        .map(|(loc, p)| {
+            json!({"name": p.name, "in": loc, "type": p.ty, "required": p.required,
+            "file": p.file, "description": p.description})
+        })
+        .collect();
+    json!({"id": op.id, "method": op.method, "path": format!("{}{}", reg.base_path, op.path),
+        "summary": op.summary, "description": op.description, "parameters": params,
+        "json_body": op.body.as_ref().map(|b| json!({"required": b.required})),
+        "body_kind": op.body_kind, "required_scopes_any_of": op.scopes,
+        "binary_response": op.binary_response, "spec_quirks": op.quirks})
+}
+
+fn prepare_op<'a>(
+    reg: &'a registry::Registry,
+    id: &str,
+    args: &[String],
+    stdin: &mut dyn Read,
+) -> Res<(&'a Operation, Prepared)> {
+    let op = find(reg, id)?;
+    let mut stdin_json = |s: &str| read_json(s, stdin);
+    let parsed = request::parse_args(op, args, &mut stdin_json).map_err(usage)?;
+    let prepared = request::build(op, &parsed).map_err(usage)?;
+    Ok((op, prepared))
 }
 
 fn find<'a>(reg: &'a registry::Registry, id: &str) -> Res<&'a Operation> {
@@ -772,4 +819,445 @@ fn emit(cli: &Cli, ctx: &mut Ctx, r: &Response, rl: &RateLimit) -> Res<()> {
             Ok(())
         }
     }
+}
+
+// ---------------- robot mode ----------------
+
+type RobotOk = (Value, Value);
+
+fn robot_fail(e: Fail) -> RobotErr {
+    let kind = match e.0 {
+        exit::USAGE | exit::CLIENT => "usage",
+        exit::AUTH => "auth",
+        exit::SCOPE => "scope",
+        exit::NOT_FOUND => "not_found",
+        exit::RATE_LIMITED => "rate_limit",
+        exit::SERVER => "server",
+        exit::TRANSPORT | exit::REFUSED => "transport",
+        _ => "config",
+    };
+    let hint = match kind {
+        "usage" => "see `strava --help` and `strava api describe <operation-id>`",
+        "auth" => "check the refresh token seed and client credentials",
+        "transport" => "retry; origin and redirects are restricted to the configured origin",
+        _ => "see the message",
+    };
+    RobotErr::new(kind, e.0, e.1, hint)
+}
+
+fn robot_parse_result(e: &clap::Error, ctx: &mut Ctx) -> u8 {
+    let text = e.to_string();
+    let (v, code) = if e.use_stderr() {
+        let err = RobotErr::new("usage", exit::USAGE, text.trim(), "see `strava --help`");
+        (envelope_err(&err), exit::USAGE)
+    } else {
+        (
+            json!({"ok": true, "data": {"text": text}, "meta": {}}),
+            exit::OK,
+        )
+    };
+    let _ = writeln!(ctx.out, "{v}");
+    code
+}
+
+fn envelope_err(e: &RobotErr) -> Value {
+    json!({"ok": false, "error": {"kind": e.kind, "message": e.message,
+        "http_status": e.http_status, "exit_code": e.code,
+        "retryable": e.retryable(), "hint": e.hint}})
+}
+
+fn robot_run(cli: &Cli, ctx: &mut Ctx) -> u8 {
+    let sc = Scrubber::default();
+    let (v, code) = match robot_exec(cli, ctx, &sc) {
+        Ok((data, meta)) => (json!({"ok": true, "data": data, "meta": meta}), exit::OK),
+        Err(e) => (envelope_err(&e), e.code),
+    };
+    let _ = writeln!(ctx.out, "{}", sc.apply(&v.to_string()));
+    code
+}
+
+fn robot_exec(cli: &Cli, ctx: &mut Ctx, sc: &Scrubber) -> Result<RobotOk, RobotErr> {
+    match &cli.cmd {
+        Cmd::Auth(AuthCmd::Status) => robot_status(cli, ctx, sc),
+        Cmd::Auth(AuthCmd::Login {
+            profile,
+            force_approval,
+            timeout,
+            no_listen,
+            ..
+        }) => robot_login(cli, ctx, sc, profile, *force_approval, *timeout, *no_listen),
+        Cmd::Auth(AuthCmd::Complete {
+            profile,
+            redirect_url_file,
+            redirect_url_stdin,
+        }) => robot_complete(
+            cli,
+            ctx,
+            sc,
+            profile,
+            redirect_url_file.as_deref(),
+            *redirect_url_stdin,
+        ),
+        Cmd::Auth(_) => Err(RobotErr::config(
+            "this auth command manages the keyring/config and is not available in robot mode",
+            "run it without --robot-mode; robot mode only supports `auth status`",
+        )),
+        Cmd::Api { args } => {
+            let reg = registry::load();
+            let first = args.first().ok_or_else(|| {
+                RobotErr::new(
+                    "usage",
+                    exit::USAGE,
+                    "missing api subcommand or operation id",
+                    "use `api list`",
+                )
+            })?;
+            match first.as_str() {
+                "list" => Ok((list_json(&reg), json!({"operation": "api list"}))),
+                "describe" => {
+                    let id = args.get(1).ok_or_else(|| {
+                        robot_fail(usage("usage: strava api describe <operation-id>".into()))
+                    })?;
+                    let op = find(&reg, id).map_err(robot_fail)?;
+                    Ok((
+                        describe_json(&reg, op),
+                        json!({"operation": "api describe"}),
+                    ))
+                }
+                id => {
+                    let (op, prepared) =
+                        prepare_op(&reg, id, &args[1..], ctx.stdin).map_err(robot_fail)?;
+                    robot_call(cli, ctx, sc, prepared, Some(op))
+                }
+            }
+        }
+        Cmd::Request {
+            method,
+            path,
+            query,
+            form,
+            file,
+            json,
+        } => {
+            let j = json
+                .as_deref()
+                .map(|s| read_json(s, ctx.stdin))
+                .transpose()
+                .map_err(|m| robot_fail(usage(m)))?;
+            let prepared = request::build_raw(method, path, query, j.as_deref(), form, file)
+                .map_err(|m| robot_fail(usage(m)))?;
+            robot_call(cli, ctx, sc, prepared, None)
+        }
+    }
+}
+
+/// Selected profile name, with the collision check across every name we know of.
+fn robot_profile(cli: &Cli, ctx: &Ctx, positional: Option<&str>) -> Result<String, RobotErr> {
+    let cfg = match profile::config_dir(|k| ctx.env.get(k).cloned()) {
+        Ok(d) => Config::load(&profile::config_path(&d)).map_err(|m| {
+            RobotErr::config(
+                m,
+                "fix or remove the profile file; robot mode does not need one",
+            )
+        })?,
+        Err(_) => Config::default(),
+    };
+    let env_profile = ctx.env.get("STRAVA_PROFILE").map(String::as_str);
+    let name = positional
+        .or(cli.profile.as_deref())
+        .filter(|s| !s.is_empty())
+        .or(env_profile.filter(|s| !s.is_empty()))
+        .or(cfg.default.as_deref())
+        .ok_or_else(|| {
+            RobotErr::config(
+                "no profile selected",
+                "pass --profile <name> or set STRAVA_PROFILE",
+            )
+        })?;
+    profile::validate_name(name)
+        .map_err(|m| RobotErr::new("usage", exit::USAGE, m, "use --profile"))?;
+    let known = cfg
+        .profiles
+        .keys()
+        .map(String::as_str)
+        .chain(positional)
+        .chain(cli.profile.as_deref())
+        .chain(env_profile)
+        .chain(cfg.default.as_deref());
+    robot::check_collision(name, known)?;
+    Ok(name.to_string())
+}
+
+fn robot_status(cli: &Cli, ctx: &mut Ctx, sc: &Scrubber) -> Result<RobotOk, RobotErr> {
+    let name = robot_profile(cli, ctx, None)?;
+    let suffix = robot::normalize_profile(&name);
+    let var = |f: &str| robot::var_name(f, &suffix);
+    let set = |f: &str| ctx.env.get(&var(f)).is_some_and(|v| !v.trim().is_empty());
+    if let Some(v) = ctx.env.get(&var("CLIENT_SECRET")) {
+        sc.add(v.trim());
+    }
+    let origin = robot::origin(&ctx.env, &suffix)?;
+    let path = robot::state_path(&ctx.env, &suffix)?;
+    let st = robot::read_state(&path)?.unwrap_or_default();
+    let (tokens, pending) = (st.tokens, st.pending);
+    let blob = &tokens;
+    let missing: Vec<String> = ["CLIENT_ID", "CLIENT_SECRET"]
+        .into_iter()
+        .filter(|f| !set(f))
+        .map(var)
+        .collect();
+    let state = match &blob {
+        Some(b) if oauth::now() >= b.expires_at => "access-token-expired",
+        Some(_) => "logged-in",
+        None if pending.is_some() => "pending-authorization",
+        None => "not-authorized",
+    };
+    let mut data = json!({
+        "profile": name, "credential_source": "env", "state": state,
+        "origin": transport::normalize(&origin),
+        "client_id": ctx.env.get(&var("CLIENT_ID")).map(|s| s.trim()),
+        "state_file": path.display().to_string(), "state_file_exists": path.exists(),
+        "missing_env": missing,
+    });
+    if let Some(p) = &pending {
+        data["pending_authorization_expires_in"] = json!(p.expires_at as i64 - oauth::now() as i64);
+    }
+    if let Some(b) = tokens {
+        data["granted_scopes"] = json!(b.scope);
+        data["athlete_id"] = json!(b.athlete_id);
+        data["access_token_expires_at"] = json!(b.expires_at);
+        data["access_token_expires_in"] = json!(b.expires_at as i64 - oauth::now() as i64);
+    }
+    Ok((data, json!({"operation": "auth status"})))
+}
+
+fn robot_call(
+    cli: &Cli,
+    ctx: &mut Ctx,
+    sc: &Scrubber,
+    req: Prepared,
+    op: Option<&Operation>,
+) -> Result<RobotOk, RobotErr> {
+    let name = robot_profile(cli, ctx, None)?;
+    let creds = robot::Creds::load(&ctx.env, &name, sc)?;
+    let r = robot::RobotRefresher::new(&creds, &ctx.env, sc)?;
+    let mut token = r.access_token()?;
+    let mut resp = send(&creds.origin, &req, &token).map_err(robot_fail)?;
+    if resp.status == 401 {
+        token = r.force_refresh(&token)?;
+        resp = send(&creds.origin, &req, &token).map_err(robot_fail)?;
+    }
+    let rl = RateLimit::from_headers(&resp.headers);
+    if cli.verbose && !rl.is_empty() {
+        let _ = writeln!(ctx.err, "rate-limit: {}", rl.summary());
+    }
+    let mut meta = json!({"operation": op.map_or("request", |o| o.id.as_str()),
+        "profile": name, "http_status": resp.status, "rate_limit": rl.to_json()});
+    if let Ok(u) = Url::parse(&format!("http://x{}", req.target)) {
+        let q = |k: &str| {
+            u.query_pairs()
+                .find(|(a, _)| a == k)
+                .map(|(_, v)| v.into_owned())
+        };
+        if q("page").is_some() || q("per_page").is_some() {
+            meta["pagination"] = json!({"page": q("page"), "per_page": q("per_page")});
+        }
+    }
+    if (200..300).contains(&resp.status) {
+        return Ok((robot_data(cli, &resp, op)?, meta));
+    }
+    let detail = server_message(&resp);
+    let (kind, code, msg, hint) = match resp.status {
+        401 => ("auth", exit::AUTH, "401 Unauthorized: access token rejected even after refresh".to_string(), "re-seed the refresh token"),
+        403 => ("scope", exit::SCOPE, format!("403 Forbidden: the grant lacks a required scope ({}) or the resource is not accessible. {detail}", op.map_or("see Strava docs".into(), |o| any_of(&o.scopes))), "re-authorize the app with the needed scope, then re-seed"),
+        404 => ("not_found", exit::NOT_FOUND, format!("404 Not Found (or not visible to this token): {detail}"), "check the ids"),
+        429 => ("rate_limit", exit::RATE_LIMITED, format!("429 Too Many Requests. {}", rl.summary()), "15-minute limits reset at :00/:15/:30/:45, daily at 00:00 UTC"),
+        500..=599 => ("server", exit::SERVER, format!("{} server error from Strava: {detail}", resp.status), "retry with backoff"),
+        s => ("usage", exit::CLIENT, format!("HTTP {s}: {detail}"), "fix the request parameters"),
+    };
+    let mut e = RobotErr::new(kind, code, msg, hint);
+    e.http_status = Some(resp.status);
+    Err(e)
+}
+
+fn robot_data(cli: &Cli, r: &Response, op: Option<&Operation>) -> Result<Value, RobotErr> {
+    use sha2::{Digest, Sha256};
+    if let Some(f) = &cli.out_file {
+        std::fs::write(f, &r.body).map_err(|e| {
+            RobotErr::config(
+                format!("cannot write {}: {e}", f.display()),
+                "check the path",
+            )
+        })?;
+        let sha: String = Sha256::digest(&r.body)
+            .iter()
+            .map(|b| format!("{b:02x}"))
+            .collect();
+        return Ok(
+            json!({"path": f.display().to_string(), "size": r.body.len(),
+            "sha256": sha, "content_type": r.content_type}),
+        );
+    }
+    if r.body.is_empty() {
+        return Ok(Value::Null);
+    }
+    if let Ok(v) = serde_json::from_slice::<Value>(&r.body) {
+        return Ok(v);
+    }
+    match std::str::from_utf8(&r.body) {
+        Ok(s) if !op.is_some_and(|o| o.binary_response) => Ok(json!(s)),
+        _ => Err(RobotErr::new(
+            "usage",
+            exit::USAGE,
+            "response is binary",
+            "pass --output-file <path> to save it",
+        )),
+    }
+}
+
+fn read_url(
+    ctx: &mut Ctx,
+    file: Option<&std::path::Path>,
+    stdin: bool,
+) -> Result<String, RobotErr> {
+    let bad = |m: String| {
+        RobotErr::new(
+            "usage",
+            exit::USAGE,
+            m,
+            "use --redirect-url-file <path> or --redirect-url-stdin",
+        )
+    };
+    match (file, stdin) {
+        (Some(f), false) => {
+            std::fs::read_to_string(f).map_err(|e| bad(format!("cannot read {}: {e}", f.display())))
+        }
+        (None, true) => {
+            let mut b = String::new();
+            ctx.stdin
+                .read_to_string(&mut b)
+                .map_err(|e| bad(format!("reading stdin: {e}")))?;
+            Ok(b)
+        }
+        _ => Err(bad(
+            "give exactly one of --redirect-url-file or --redirect-url-stdin".into(),
+        )),
+    }
+}
+
+fn token_summary(b: &TokenBlob, name: &str) -> Value {
+    json!({"authenticated": true, "profile": name, "athlete_id": b.athlete_id,
+        "granted_scopes": b.scope, "access_token_expires_at": b.expires_at})
+}
+
+/// `auth login`: persist a pending attempt, print the authorize URL. Without `--no-listen`, also
+/// bind the loopback callback and finish the exchange. Listen mode prints the URL to stderr
+/// (diagnostic) and ONE final envelope on stdout; `--no-listen` prints one envelope and exits.
+fn robot_login(
+    cli: &Cli,
+    ctx: &mut Ctx,
+    sc: &Scrubber,
+    profile: &str,
+    force: bool,
+    timeout: u64,
+    no_listen: bool,
+) -> Result<RobotOk, RobotErr> {
+    let name = robot_profile(cli, ctx, Some(profile))?;
+    let creds = robot::Creds::load(&ctx.env, &name, sc)?;
+    let path = robot::state_path(&ctx.env, &creds.suffix)?;
+    let redirect = robot::redirect_uri(&ctx.env, &creds.suffix)?;
+    let scopes = robot::scopes(&ctx.env, &creds.suffix)?;
+    let pending = robot::begin(&path, &creds, &redirect, timeout)?;
+    let url = oauth::authorization_url(
+        &creds.origin,
+        &creds.client_id,
+        &redirect,
+        &scopes,
+        &pending.state,
+        force,
+    );
+    let mut data = json!({"authorize_url": url.as_str(), "redirect_uri": redirect,
+        "expires_in": timeout, "mode": if no_listen { "manual" } else { "listen" }});
+    let meta = json!({"operation": "auth login", "profile": name});
+    if no_listen {
+        data["next"] = json!(format!("open authorize_url, approve, then pass the final redirect URL to `strava auth complete {name} --robot-mode --redirect-url-file <path>` (or --redirect-url-stdin)"));
+        return Ok((data, meta));
+    }
+    let port = Url::parse(&redirect)
+        .ok()
+        .and_then(|u| u.port())
+        .unwrap_or(robot::DEFAULT_REDIRECT_PORT);
+    let listener = oauth::bind_callback(port).map_err(|m| {
+        RobotErr::config(
+            m,
+            "free the redirect port, set STRAVA_REDIRECT_PORT_<PROFILE>, or use --no-listen",
+        )
+    })?;
+    let _ = writeln!(ctx.err, "authorize_url: {url}");
+    let cb = listener
+        .wait(
+            &pending.state,
+            Instant::now() + Duration::from_secs(timeout),
+        )
+        .map_err(|m| RobotErr::new("auth", exit::AUTH, m, "run `auth login` again"));
+    let cb = match cb {
+        Ok(c) => c,
+        Err(e) => {
+            let _ = robot::take_pending(&path, &creds);
+            return Err(e);
+        }
+    };
+    sc.add(cb.code.expose());
+    let res = robot::take_pending(&path, &creds)
+        .and_then(|_| robot::finish(&path, &creds, &cb.code, cb.scope.as_deref()));
+    let ok = res.is_ok();
+    cb.finish(ok);
+    let b = res?;
+    sc.add(&b.access_token);
+    sc.add(&b.refresh_token);
+    let mut d = token_summary(&b, &name);
+    d["authorize_url"] = data["authorize_url"].clone();
+    d["redirect_uri"] = data["redirect_uri"].clone();
+    d["mode"] = data["mode"].clone();
+    Ok((d, meta))
+}
+
+fn robot_complete(
+    cli: &Cli,
+    ctx: &mut Ctx,
+    sc: &Scrubber,
+    profile: &str,
+    file: Option<&std::path::Path>,
+    stdin: bool,
+) -> Result<RobotOk, RobotErr> {
+    let name = robot_profile(cli, ctx, Some(profile))?;
+    let raw = read_url(ctx, file, stdin)?;
+    let creds = robot::Creds::load(&ctx.env, &name, sc)?;
+    let path = robot::state_path(&ctx.env, &creds.suffix)?;
+    let _l = robot::lock(&path)?;
+    let pending = robot::read_state(&path)?.and_then(|s| s.pending);
+    // Validate the URL before consuming the attempt, so a typo does not burn it.
+    let (code, scope) = match &pending {
+        Some(p) => match robot::parse_redirect(&raw, p, sc) {
+            Ok(v) => v,
+            Err(e) if e.kind == "usage" => return Err(e),
+            Err(e) => {
+                let _ = robot::take_pending(&path, &creds);
+                return Err(e);
+            }
+        },
+        None => {
+            return Err(robot::take_pending(&path, &creds)
+                .err()
+                .unwrap_or_else(|| RobotErr::config("no pending attempt", "run `auth login`")))
+        }
+    };
+    robot::take_pending(&path, &creds)?;
+    let b = robot::finish(&path, &creds, &code, scope.as_deref())?;
+    sc.add(&b.access_token);
+    sc.add(&b.refresh_token);
+    Ok((
+        token_summary(&b, &name),
+        json!({"operation": "auth complete", "profile": name}),
+    ))
 }
