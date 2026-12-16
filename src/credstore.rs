@@ -40,7 +40,7 @@ pub enum Kind {
     Tokens,
 }
 
-pub trait CredentialStore {
+pub trait CredentialStore: Sync {
     // Every credential is bound to a normalized `origin` AND a `profile` name (and a `kind`),
     // so a secret can never be read for a different server than the one it was saved for.
     fn put(&self, kind: Kind, origin: &str, profile: &str, secret: &Secret) -> Result<(), String>;

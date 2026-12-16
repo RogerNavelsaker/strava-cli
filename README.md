@@ -146,6 +146,97 @@ out=$(strava --robot-mode --profile sync api getLoggedInAthlete) || {
 strava --robot-mode --profile sync --output-file ./athlete.json request GET /athlete | jq -r .data.sha256
 ```
 
+## MCP server
+
+`strava mcp serve` exposes the Strava API as an [MCP](https://modelcontextprotocol.io) server, so agents can use Strava
+without holding Strava credentials. The server owns the single Strava grant (keyring profile, or `--robot-mode`
+env + state file); clients only ever see tool results, never Strava tokens or the client secret, and they cannot see each
+other's sessions. One process can serve many agents.
+
+```sh
+strava mcp serve --profile me                      # stdio: one client on stdin/stdout, logs on stderr
+strava mcp token create agent-a --tools read --expires 30d     # prints the client token ONCE
+strava mcp serve --profile me --listen 127.0.0.1:8787          # Streamable HTTP: POST /mcp, GET /healthz
+strava mcp token list | revoke agent-a
+```
+
+### Tools
+
+One tool per registry operation (all 31), named by `operationId`, plus `server_info` (profile, granted scopes, rate-limit
+and budget status; never tokens). `inputSchema` is generated from the spec: path/query/form parameters by name, the JSON
+body as `body`. Annotations (`readOnlyHint`, `destructiveHint`, `idempotentHint`) come from the HTTP method. A result is
+JSON text plus `structuredContent` (JSON arrays are wrapped as `{"result": [...]}`) and `_meta.strava` (HTTP status,
+rate limit, cached). Failures are `isError: true` results whose `structuredContent.error` has `kind` (`auth`, `scope`,
+`not_found`, `rate_limit`, `server`, `transport`, plus `usage`, `forbidden`, `unsupported`, `config`), `message`,
+`retryable`, `http_status` and, for rate limits, `retry_after_seconds`.
+
+- **Read-only by default.** Write operations (PUT/POST/DELETE) are neither listed nor callable unless the server runs with
+  `--allow-write` **and** the client token grants them. A client can never exceed the server's setting.
+- **Uploads** (`createUpload`, `updateLoggedInAthlete`): file parameters take the file content as inline base64; the server
+  never reads its own filesystem on behalf of a client.
+- **Binary downloads** (`getRouteAsGPX`, `getRouteAsTCX`): returned as text when valid UTF-8 and up to 1 MiB, otherwise
+  an `unsupported` error. Use the CLI with `--output-file` for anything larger.
+
+### Client tokens
+
+`strava mcp token create <name> [--tools read|all|id,id,...] [--expires 30d]` creates a random 256-bit base64url token and
+stores only its SHA-256 in `~/.config/strava-cli/mcp-tokens.json` (mode 0600; override with `--token-file`). The file holds
+names, creation/expiry, tool grants and last use. `revoke` takes effect on the next request, no restart. Tokens go in the
+`Authorization: Bearer <token>` header only; query-string tokens are never read, and the client's header is never
+forwarded to Strava.
+
+### Network security
+
+- Loopback bind by default. A non-loopback `--listen` address requires `--tls-cert/--tls-key` (rustls), or
+  `--insecure-allow-plaintext` (prints a loud warning; only behind a TLS-terminating reverse proxy or a tailnet).
+- Every `/mcp` request needs a valid token. There is no anonymous mode. (`GET /healthz` returns `{"status":"ok"}` and nothing else.)
+- `Host` must be a loopback name or the bind address (add reverse-proxy names with `--allow-host`); a present `Origin` is
+  rejected with 403 unless listed with `--allow-origin` (DNS-rebinding protection).
+- Request bodies are capped (`--max-body-bytes`, default 8 MiB), connections time out, `--max-clients` bounds sessions
+  and connections, SIGINT/SIGTERM drain in-flight requests and exit 0.
+- Strava's rate limit (about 100 requests/15 min, 1000/day) is shared by all clients: a server-side budget
+  (`--rate-limit-15min`, `--rate-limit-day`) gives each token a fair share (idle shares are reserved, spare capacity is
+  borrowable), identical GETs share one in-flight request and a short cache (`--cache-ttl-secs`, default 5, 0 = off), and a
+  Strava 429 blocks further upstream calls until the window resets and surfaces as a retryable `rate_limit` error.
+  Token refresh is serialized in-process and across processes, so concurrent clients trigger exactly one refresh.
+- Audit log as JSON lines on stderr (and `--audit-file`, 0600): client name, tool, status, duration, cache outcome. No
+  arguments, bodies, tokens or athlete data.
+
+Recommended deployments:
+
+1. **Loopback + SSH forward** (simplest): `strava mcp serve --listen 127.0.0.1:8787` on the host, then
+   `ssh -N -L 8787:127.0.0.1:8787 host` on each agent machine.
+2. **Tailscale**: `strava mcp serve --listen <tailscale-ip>:8787 --insecure-allow-plaintext` (WireGuard already encrypts
+   the hop), or use `tailscale serve` to terminate TLS in front of a loopback listener.
+3. **Reverse proxy with TLS** (Caddy, nginx): keep the server on loopback, proxy `/mcp` to it, and pass
+   `--allow-host mcp.example.com`. Or terminate TLS in the server: `--tls-cert fullchain.pem --tls-key key.pem`.
+
+### Protocol
+
+Implements MCP revision **2026-07-28** (stateless: every request carries `_meta["io.modelcontextprotocol/protocolVersion"]`,
+HTTP mirrors `MCP-Protocol-Version`/`Mcp-Method`/`Mcp-Name`, `server/discover`) and, on the same endpoint, the earlier
+`initialize` flow (2025-03-26 to 2025-11-25) with `Mcp-Session-Id` sessions bound to the token that opened them (idle
+timeout `--session-idle-secs`). Responses are always a single JSON object (never SSE); `GET /mcp` is 405 (no standalone
+stream); `DELETE /mcp` ends a legacy session.
+
+### Agent configuration
+
+Claude Code (`.mcp.json`), stdio (the agent launches the server; credentials come from the keyring or env):
+
+```json
+{ "mcpServers": { "strava": { "command": "strava", "args": ["mcp", "serve", "--profile", "me"] } } }
+```
+
+Claude Code, shared network server (keep the token out of the file: `${STRAVA_MCP_TOKEN}` is expanded from the environment):
+
+```json
+{ "mcpServers": { "strava": { "type": "http", "url": "https://mcp.example.com/mcp",
+    "headers": { "Authorization": "Bearer ${STRAVA_MCP_TOKEN}" } } } }
+```
+
+Other clients (Pi and others) use the same shapes: a `command`/`args` entry for stdio, or a `url` plus an
+`Authorization` header for HTTP.
+
 ## Exit status
 
 | code | meaning |
@@ -175,6 +266,9 @@ Strava limits per app (defaults: 200 requests/15 min and 2000/day overall; 100/1
 - Live API deviates from the spec in places (see `spec/README.md`); the spec's OAuth URLs differ from the auth docs.
 - `updateActivityById` has no typed body: pass raw JSON.
 - No pagination helper; iterate `--page`.
+- MCP server: clients authenticate with static bearer tokens, not the MCP OAuth 2.1 authorization flow (no protected-resource
+  metadata, no dynamic client registration); use a client that can send a fixed `Authorization` header. Writes need
+  both `--allow-write` and a token that grants them.
 - Respect the [Strava API Agreement](https://www.strava.com/legal/api): do not redistribute or sell Strava data, and
   honour athletes' privacy settings.
 
