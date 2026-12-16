@@ -1,0 +1,112 @@
+{
+  "nodes": {
+    "devenv": {
+      "locked": {
+        "dir": "src/modules",
+        "lastModified": 1797333141,
+        "narHash": "sha256-0UJgt45sTL4YtV1fVtX/91pT3+3LE3G5ZGzx4BvfAK0=",
+        "owner": "cachix",
+        "repo": "devenv",
+        "rev": "e3f2634a300e0a638d8968863d83aa17b8b0d97a",
+        "type": "github"
+      },
+      "original": {
+        "dir": "src/modules",
+        "owner": "cachix",
+        "repo": "devenv",
+        "type": "github"
+      }
+    },
+    "multiverse": {
+      "locked": {
+        "lastModified": 1797341177,
+        "narHash": "sha256-l05OzP5J2UttvxfRuq0oz+8L3DrPJVS+qRsfn73pNqU=",
+        "owner": "fzakaria",
+        "repo": "nixpkgs-multiverse",
+        "rev": "ce29c83286b622a95c76a2d7a39fa7cac4cc9014",
+        "type": "github"
+      },
+      "original": {
+        "owner": "fzakaria",
+        "repo": "nixpkgs-multiverse",
+        "type": "github"
+      }
+    },
+    "nixpkg-grist-cli": {
+      "inputs": {
+        "nixpkgs": "nixpkgs_2"
+      },
+      "locked": {
+        "lastModified": 1797105174,
+        "narHash": "sha256-R0RqQgkb9Yb6Gofx2nnj6ccLLSnvocdkRYw/v0WNwvw=",
+        "owner": "RogerNavelsaker",
+        "repo": "nixpkg-grist-cli",
+        "rev": "e59299246f042256526dfc2ebe2e8e7fb9040c76",
+        "type": "github"
+      },
+      "original": {
+        "owner": "RogerNavelsaker",
+        "repo": "nixpkg-grist-cli",
+        "rev": "e59299246f042256526dfc2ebe2e8e7fb9040c76",
+        "type": "github"
+      }
+    },
+    "nixpkgs": {
+      "locked": {
+        "lastModified": 1794537146,
+        "narHash": "sha256-Wpz/7x/YWnDIBu7yj6ixe8j6fIMsidd9Y+o1PqPF3iM=",
+        "owner": "NixOS",
+        "repo": "nixpkgs",
+        "rev": "d5cc6833999746cffdfe0598f7bc801a57b887a9",
+        "type": "github"
+      },
+      "original": {
+        "owner": "NixOS",
+        "repo": "nixpkgs",
+        "rev": "d5cc6833999746cffdfe0598f7bc801a57b887a9",
+        "type": "github"
+      }
+    },
+    "nixpkgs_2": {
+      "locked": {
+        "lastModified": 1797024251,
+        "narHash": "sha256-xAEEzGwcA8fmOi+Ru9FYV3NxOk5dY4TaR9F99weRPB4=",
+        "rev": "5845f98838c97f955775009bea141c8e442b692c",
+        "type": "tarball",
+        "url": "https://releases.nixos.org/nixpkgs/nixpkgs-27.05pre1140914.5845f98838c9/nixexprs.tar.zst"
+      },
+      "original": {
+        "id": "nixpkgs",
+        "type": "indirect"
+      }
+    },
+    "roger-navelsaker": {
+      "inputs": {
+        "nixpkg-grist-cli": "nixpkg-grist-cli"
+      },
+      "locked": {
+        "lastModified": 1797410875,
+        "narHash": "sha256-KJFNQUBXPafZ3exVwk0XCZcYAg4Sep39RpGx3c39hSQ=",
+        "owner": "RogerNavelsaker",
+        "repo": "nixpkgs",
+        "rev": "52f6d95cc3593bafa878131b269141f914082bef",
+        "type": "github"
+      },
+      "original": {
+        "owner": "RogerNavelsaker",
+        "repo": "nixpkgs",
+        "type": "github"
+      }
+    },
+    "root": {
+      "inputs": {
+        "devenv": "devenv",
+        "multiverse": "multiverse",
+        "nixpkgs": "nixpkgs",
+        "roger-navelsaker": "roger-navelsaker"
+      }
+    }
+  },
+  "root": "root",
+  "version": 7
+}
