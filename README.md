@@ -142,9 +142,8 @@ strava --robot-mode --profile sync api getLoggedInAthleteActivities --per-page 3
 out=$(strava --robot-mode --profile sync api getLoggedInAthlete) || {
   [ "$(jq -r .error.retryable <<<"$out")" = true ] && sleep 60 || exit 1; }
 
-# workout sync: download an export to a file
-strava --robot-mode --profile sync --output-file ./export.gpx api getActivityStreams --id 1 --keys time
-jq -e .data.sha256 <<<"$(strava --robot-mode --profile sync auth status)"  # status never prints secrets
+# workout sync: save any response body (binary or not) to a file; data has path/size/sha256
+strava --robot-mode --profile sync --output-file ./athlete.json request GET /athlete | jq -r .data.sha256
 ```
 
 ## Exit status
