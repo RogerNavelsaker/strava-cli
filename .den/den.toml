@@ -1,2 +1,5 @@
-include = ["/workspace/common/main"]
-packages = ["nx.cargo", "nx.rustc", "nx.rustfmt", "nx.clippy", "nx.git", "nx.curl", "nx.jq", "nx.ripgrep", "nx.pkg-config", "nx.dbus"]
+include = ["/workspace/common/main", "hub.rust"]
+packages = ["nx.git", "nx.curl", "nx.jq", "nx.ripgrep", "nx.pkg-config", "nx.dbus"]
+
+[envs]
+hub = "github:RogerNavelsaker/denhub"
